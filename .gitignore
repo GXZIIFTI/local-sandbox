@@ -1,0 +1,20 @@
+# --- Binaries ---
+# We ignore the compiled "main" program because your teammates
+# will build their own version using the Dockerfile.
+app/main
+app/main.exe
+
+# --- Logs ---
+# We ignore logs because they are huge and constantly changing.
+*.log
+app/*.log
+
+# --- IDE Settings ---
+# We ignore these because your teammate might use a different
+# editor or have different color settings than you.
+.idea/
+.vscode/
+
+# --- OS Junk ---
+Thumbs.db
+.DS_Store

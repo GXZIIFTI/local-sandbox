@@ -1,0 +1,94 @@
+version: '3.8'
+
+services:
+  # 1. Application
+  app:
+    build: ./app
+    volumes:
+      - app-logs:/var/log/app
+    ports:
+      - "8080:8080"
+    environment:
+      - OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4317
+
+  # 2. Fluent Bit (Logs)
+  fluent-bit:
+    image: fluent/fluent-bit:latest
+    user: "0"   
+    volumes:
+      - ./config/fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf
+      - app-logs:/var/log/app
+    depends_on:
+      - loki
+
+ # 3. Loki (Log Storage)
+  loki:
+    image: grafana/loki:latest
+    user: "0"        
+    ports:
+      - "3100:3100"
+
+  # 4. OpenTelemetry Collector (Ingestion)
+  otel-collector:
+    image: otel/opentelemetry-collector-contrib:latest
+    command: ["--config=/etc/otel-collector-config.yaml"]
+    volumes:
+      - ./config/otel-collector-config.yaml:/etc/otel-collector-config.yaml
+    ports:
+      - "4317:4317" # OTLP gRPC
+      - "8889:8889" # Prometheus exporter
+
+  # 5. Prometheus (Metrics)
+  prometheus:
+    image: prom/prometheus:latest
+    volumes:
+      - ./config/prometheus.yaml:/etc/prometheus/prometheus.yml
+      - ./config/alert_rules.yaml:/etc/prometheus/alert_rules.yaml
+    ports:
+      - "9090:9090"
+
+  # 6. Jaeger (Traces)
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    ports:
+      - "16686:16686" # UI
+      - "4317" # OTLP
+
+  # 7. Alertmanager (Alerts)
+  alertmanager:
+    image: prom/alertmanager:latest
+    volumes:
+      - ./config/alertmanager.yaml:/etc/alertmanager/alertmanager.yml
+    ports:
+      - "9093:9093"
+
+  # 8. Grafana (Visualization)
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      - GF_AUTH_ANONYMOUS_ENABLED=true
+      - GF_AUTH_ANONYMOUS_ORG_ROLE=Admin
+    volumes:
+      - ./config/grafana-datasources.yaml:/etc/grafana/provisioning/datasources/datasources.yaml
+      - ./config/grafana-dashboards.yaml:/etc/grafana/provisioning/dashboards/dashboards.yaml
+      - ./config/dashboard.json:/etc/grafana/provisioning/dashboards/dashboard.json
+    ports:
+      - "3000:3000"
+    depends_on:
+      - prometheus
+      - loki
+      - jaeger
+
+  # Tool: Load Generator (Run on demand)
+  k6:
+    image: grafana/k6:latest
+    volumes:
+      - ./k6/load-test.js:/load-test.js
+    command: run /load-test.js
+    profiles:
+      - tools
+    depends_on:
+      - app
+
+volumes:
+  app-logs:
